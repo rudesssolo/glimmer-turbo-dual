@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="316" viewBox="0 0 800 316" role="img" font-family='Inter, "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif'>
+<title>Quality in a private coding suite</title><desc>Average of 100 questions: 89.8 for the 4-bit and 90.8 for the 5-bit Unsloth files with llama.cpp, 90.9 for glimmer-turbo</desc>
+<rect width="800" height="316" rx="8" fill="#0d1117"/>
+<text x="24" y="36" font-size="18" font-weight="600" fill="#efefef" text-anchor="start">Same quality: correct answers out of 100 coding questions</text>
+<text x="24" y="58" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">One dot per complete run, the mark is the average. The axis starts at 80</text>
+<line x1="270.0" y1="88" x2="270.0" y2="252" stroke="#2a2f37" stroke-width="1"/>
+<text x="270.0" y="272" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="middle">80</text>
+<line x1="377.5" y1="88" x2="377.5" y2="252" stroke="#2a2f37" stroke-width="1"/>
+<text x="377.5" y="272" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="middle">85</text>
+<line x1="485.0" y1="88" x2="485.0" y2="252" stroke="#2a2f37" stroke-width="1"/>
+<text x="485.0" y="272" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="middle">90</text>
+<line x1="592.5" y1="88" x2="592.5" y2="252" stroke="#2a2f37" stroke-width="1"/>
+<text x="592.5" y="272" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="middle">95</text>
+<line x1="700.0" y1="88" x2="700.0" y2="252" stroke="#2a2f37" stroke-width="1"/>
+<text x="700.0" y="272" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="middle">100</text>
+<text x="24" y="118" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">llama.cpp, 4-bit</text>
+<text x="24" y="136" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">UD-Q4_K_XL, 62 tok/s</text>
+<circle cx="356.0" cy="120.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<circle cx="442.0" cy="120.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<circle cx="485.0" cy="120.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<circle cx="506.5" cy="120.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<circle cx="614.0" cy="120.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<line x1="480.69999999999993" y1="96" x2="480.69999999999993" y2="144" stroke="#efefef" stroke-width="2"/>
+<text x="776" y="125" font-size="16" font-weight="600" fill="#efefef" text-anchor="end">89.8</text>
+<text x="24" y="172" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">llama.cpp, 5-bit</text>
+<text x="24" y="190" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">UD-Q5_K_M, 55 tok/s</text>
+<circle cx="485.0" cy="174.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<circle cx="485.0" cy="163.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<circle cx="485.0" cy="185.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<circle cx="485.0" cy="152.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<circle cx="571.0" cy="174.0" r="5" fill="#e76624" stroke="#0d1117" stroke-width="2"/>
+<line x1="502.19999999999993" y1="150" x2="502.19999999999993" y2="198" stroke="#efefef" stroke-width="2"/>
+<text x="776" y="179" font-size="16" font-weight="600" fill="#efefef" text-anchor="end">90.8</text>
+<text x="24" y="226" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">glimmer-turbo, 4-bit</text>
+<text x="24" y="244" font-size="13" font-weight="400" fill="#9c9c9c" text-anchor="start">INT4-Q4_K, 122 tok/s</text>
+<circle cx="420.5" cy="228.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="442.0" cy="228.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="463.5" cy="228.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="485.0" cy="228.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="485.0" cy="217.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="528.0" cy="228.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="528.0" cy="217.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="549.5" cy="228.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="549.5" cy="217.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="592.5" cy="228.0" r="5" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<line x1="504.35000000000014" y1="204" x2="504.35000000000014" y2="252" stroke="#efefef" stroke-width="2"/>
+<text x="776" y="233" font-size="16" font-weight="600" fill="#efefef" text-anchor="end">90.9</text>
+<text x="776" y="82" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="end">average</text>
+<text x="24" y="300" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">Python, JavaScript, C++, Go and Rust, 20 questions each, checked by running the code. The differences are within the noise.</text>
+</svg>

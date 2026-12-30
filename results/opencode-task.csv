@@ -1,0 +1,4 @@
+engine,model,run,minutes,tokens_written,hidden_checks_passed_of_66
+llama.cpp b13665,UD-Q5_K_M,1,21.9,54392,66
+llama.cpp b13665,UD-Q5_K_M,2,22.0,54615,65
+glimmer-turbo,INT4-Q4_K,1,9.0,52638,66

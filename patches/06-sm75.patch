@@ -1,0 +1,1020 @@
+--- a/ggml/src/ggml-cuda/bf16.cu
++++ b/ggml/src/ggml-cuda/bf16.cu
+@@ -3,6 +3,10 @@
+ #include "ggml-lprof.h"
+ 
+ bool ggml_cuda_bf16_supported(const ggml_tensor * mm) {
++    // Keep BF16 projections on the generic CUDA path on Turing.
++    if (ggml_cuda_info().devices[ggml_cuda_get_device()].cc < GGML_CUDA_CC_AMPERE) {
++        return false;
++    }
+     const ggml_tensor * w = mm->src[0];
+     const ggml_tensor * x = mm->src[1];
+     return (ggml_draftopt() & 512) && mm->op == GGML_OP_MUL_MAT && w->type == GGML_TYPE_BF16 && ggml_is_contiguous(w) && ggml_is_matrix(w) && w->ne[0] % 64 == 0 && w->ne[1] % 16 == 0 &&
+--- a/ggml/src/ggml-cuda/bf16.cuh
++++ b/ggml/src/ggml-cuda/bf16.cuh
+@@ -45,8 +45,12 @@
+ }
+ 
+ static __device__ __forceinline__ void bf16_mma(float (&c)[4], const int a0, const int a1, const int a2, const int a3, const int b0, const int b1) {
++#if __CUDA_ARCH__ == 750
++    asm volatile("trap;"); // Unreachable: ggml_cuda_bf16_supported rejects this device.
++#else
+     asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 {%0,%1,%2,%3},{%4,%5,%6,%7},{%8,%9},{%0,%1,%2,%3};"
+         : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3]) : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(b0), "r"(b1));
++#endif
+ }
+ 
+ // Block: nt tiles of 16 rows, the nw warps split the columns. w: [nu*64, n_rows], dst: [n_rows, ncol]
+--- a/ggml/src/ggml-cuda/dflash2-attn.cu
++++ b/ggml/src/ggml-cuda/dflash2-attn.cu
+@@ -2,7 +2,7 @@
+ // Both matmuls then use the same 32 cells in shared memory, loaded one step ahead. A second kernel adds up the parts.
+ 
+ #include "common-launch.cuh"
+-#include "cp-async.cuh"
++#include "glimmer-copy.cuh"
+ #include "dflash2.cuh"
+ #include "u4-kernels.cuh"
+ #include "u4.cuh"
+@@ -25,8 +25,16 @@
+ };
+ 
+ static __device__ __forceinline__ void da_mma(float * c, const uint32_t * a, const uint32_t * b) {
++#if __CUDA_ARCH__ == 750
++#pragma unroll
++    for (int i = 0; i < 2; ++i) {
++        asm("mma.sync.aligned.m16n8k8.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5}, {%6}, {%0,%1,%2,%3};"
++            : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3]) : "r"(a[2*i]), "r"(a[2*i+1]), "r"(b[i]));
++    }
++#else
+     asm("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+         : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3]) : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b[0]), "r"(b[1]));
++#endif
+ }
+ 
+ static __device__ __forceinline__ uint32_t da_pack(const float x, const float y) {
+@@ -65,15 +73,15 @@
+     for (int i = 0; i < DA_C*DA_D/8/128; ++i) {
+         const int c = i*8 + tid/16; // 16 threads copy the 256 bytes of a row
+         const int o = tid%16*8;
+-        cp_async_cg_16<0>(ggml_cuda_cvta_generic_to_shared(&t->k[c][o]), k + c*a.k1 + o*2);
+-        cp_async_cg_16<0>(ggml_cuda_cvta_generic_to_shared(&t->v[c][o]), v + c*a.v1 + o*2);
++        glimmer_copy16(glimmer_smem(&t->k[c][o]), k + c*a.k1 + o*2);
++        glimmer_copy16(glimmer_smem(&t->v[c][o]), v + c*a.v1 + o*2);
+     }
+ #pragma unroll
+     for (int i = tid; i < DA_T*DA_C/8; i += 128) {
+         const int r = i/(DA_C/8);
+         if (r < a.n_tokens) {
+             const int o = i%(DA_C/8)*8;
+-            cp_async_cg_16<0>(ggml_cuda_cvta_generic_to_shared(&t->mask[r][o/2]), a.mask + r*a.m1 + ((int64_t) step*DA_C + o)*2);
++            glimmer_copy16(glimmer_smem(&t->mask[r][o/2]), a.mask + r*a.m1 + ((int64_t) step*DA_C + o)*2);
+         }
+     }
+ }
+@@ -113,7 +121,7 @@
+ 
+     for (int step = step0; step < step1; ++step) {
+         const da_tile * t = &tiles[(step - step0)%2];
+-        cp_async_wait_all();
++        glimmer_copy_wait();
+         __syncthreads();
+         if (step + 1 < step1) {
+             da_load(&tiles[(step + 1 - step0)%2], a, h, step + 1);
+@@ -127,7 +135,7 @@
+             for (int j = 0; j < DA_C/8; ++j) {
+                 uint32_t b[4];
+                 asm volatile("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0,%1,%2,%3}, [%4];" : "=r"(b[0]), "=r"(b[1]), "=r"(b[2]), "=r"(b[3])
+-                    : "r"(ggml_cuda_cvta_generic_to_shared((void *) &t->k[j*8 + lane%8][i*16 + lane/8*8])));
++                    : "r"(glimmer_smem((void *) &t->k[j*8 + lane%8][i*16 + lane/8*8])));
+                 da_mma(S[j], Q[i],     b);
+                 da_mma(S[j], Q[i + 1], b + 2);
+             }
+@@ -183,7 +191,7 @@
+             for (int i = 0; i < DA_D/8; i += 2) {
+                 uint32_t b[4];
+                 asm volatile("ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {%0,%1,%2,%3}, [%4];" : "=r"(b[0]), "=r"(b[1]), "=r"(b[2]), "=r"(b[3])
+-                    : "r"(ggml_cuda_cvta_generic_to_shared((void *) &t->v[j*16 + lane%16][i*8 + lane/16*8])));
++                    : "r"(glimmer_smem((void *) &t->v[j*16 + lane%16][i*8 + lane/16*8])));
+                 da_mma(O[i],     P[j], b);
+                 da_mma(O[i + 1], P[j], b + 2);
+             }
+--- /dev/null
++++ b/ggml/src/ggml-cuda/glimmer-copy.cuh
+@@ -0,0 +1,22 @@
++#pragma once
++#include "cp-async.cuh"
++
++// Glimmer's copies are aligned, 16 bytes each. The callers already synchronize
++// the block before reading the tiles. Turing can use ordinary vector loads.
++static __device__ __forceinline__ unsigned glimmer_smem(void * p) {
++    return (unsigned) __cvta_generic_to_shared(p);
++}
++
++static __device__ __forceinline__ void glimmer_copy16(unsigned dst, const void * src) {
++#if __CUDA_ARCH__ >= 800
++    cp_async_cg_16<0>(dst, src);
++#else
++    *reinterpret_cast<uint4 *>(__cvta_shared_to_generic(dst)) = *static_cast<const uint4 *>(src);
++#endif
++}
++
++static __device__ __forceinline__ void glimmer_copy_wait() {
++#if __CUDA_ARCH__ >= 800
++    cp_async_wait_all();
++#endif
++}
+--- /dev/null
++++ b/ggml/src/ggml-cuda/glimmer-prefill.cuh
+@@ -0,0 +1,25 @@
++#pragma once
++
++#include <cuda_runtime.h>
++#include <cstdint>
++
++// Inverse of q4u_from_q4k. One warp restores one uniform Q4_K block.
++// This repacks integers and the two FP16 scale bit patterns without rounding.
++static __global__ void glimmer_restore_q4k(const uint8_t * src, uint32_t * dst, int nu, int blocks) {
++    const int block = blockIdx.x*8 + threadIdx.y;
++    if (block >= blocks) return;
++    const int row = block/nu;
++    const int tile = (row/16)*nu + block%nu;
++    const int r = row%16;
++    const int lane = threadIdx.x;
++    const uint32_t * q = reinterpret_cast<const uint32_t *>(src);
++    const int offset = (tile*128 + (lane/8)*32 + (r%8)*4 + lane%4)*4 + r/8 + 2*((lane/4)%2);
++    dst[block*36 + 4 + lane] = q[offset] ^ 0x88888888u;
++    if (lane == 0) {
++        const uint32_t m = src[blocks*132 + tile*16 + r];
++        const uint32_t all = 0x01010101u;
++        const uint32_t dm = q[blocks*32 + tile*16 + r];
++        reinterpret_cast<uint4 *>(dst)[block*9] =
++            make_uint4(dm, all, all*((m >> 4) << 6 | m), all*((m & 15) << 4 | 1));
++    }
++}
+--- /dev/null
++++ b/ggml/src/ggml-cuda/glimmer-tiled.cuh
+@@ -0,0 +1,175 @@
++#pragma once
++
++#include "u4-kernels.cuh"
++
++// Q4_U holds 16-row tiles of INT4 fragments. Up to four independent
++// projections can share one quantization of the same input matrix.
++struct glimmer_projections {
++    const char * weights[4];
++    float      * output[4];
++    int          rows[4];
++};
++
++// P nibble planes per activation. G groups of eight tokens per block.
++// Four warps along the output rows, each computing a 32 x 32 tile.
++// Maximum shared memory is 48 KiB for P=2, G=16.
++template<int P, int G>
++static __global__ void __launch_bounds__(32*G, 1) glimmer_prefill_mm(
++        glimmer_projections mats, const u4_act<P> * __restrict__ act, int nu, int n) {
++    static_assert((P == 2 && (G == 8 || G == 16)) || (P == 3 && G == 8));
++    __shared__ int4 sa[8][4][32];
++    __shared__ int4 sb[G][P][2][32];
++
++    // Visit up to four adjacent token tiles before advancing along rows.
++    const int linear = blockIdx.x + gridDim.x*blockIdx.y;
++    const int span   = min(4u, gridDim.y);
++    const int first  = linear/(span*gridDim.x)*span;
++    const int height = min(span, int(gridDim.y) - first);
++    const int local  = linear - first*gridDim.x;
++    int bx = local/height;
++    const int by = first + local%height;
++
++    const char * w = mats.weights[0];
++    float * dst    = mats.output[0];
++    int m          = mats.rows[0];
++#pragma unroll
++    for (int i = 1; i < 4; ++i) {
++        if (bx >= m/128) {
++            bx -= m/128;
++            w   = mats.weights[i];
++            dst = mats.output[i];
++            m   = mats.rows[i];
++        }
++    }
++
++    const int lane = threadIdx.x, wid = threadIdx.y;
++    const int y = wid%4, x = wid/4;
++    const int blocks = m*nu, start = bx*8*nu;
++    const int4  * qa = reinterpret_cast<const int4 *>(w);
++    const half2 * dm = reinterpret_cast<const half2 *>(w + blocks*128);
++    const uint8_t * mm = reinterpret_cast<const uint8_t *>(w + blocks*132);
++    act += by*G*nu;
++
++    // The 16-warp version splits each weight fragment between two warps.
++    constexpr int loads = 32/G;
++    const int part = (wid/8)*loads;
++    int4 a[loads], b[P][2];
++    auto load = [&](int u) {
++#pragma unroll
++        for (int j = 0; j < loads; ++j) {
++            a[j] = qa[(start + (wid%8)*nu + u)*128 + (part + j)*32 + lane];
++        }
++#pragma unroll
++        for (int p = 0; p < P; ++p) {
++#pragma unroll
++            for (int i = 0; i < 2; ++i) {
++                b[p][i] = act[u*G + wid].q[p][i][lane];
++            }
++        }
++    };
++
++    float accum[2][4][4] = {};
++    load(0);
++#pragma unroll 1
++    for (int u = 0; u < nu; ++u) {
++        half2 d[4];
++        unsigned int off[4];
++        float4 scale[4];
++#pragma unroll
++        for (int r = 0; r < 4; ++r) {
++            const int idx = (start + (2*y + r/2)*nu + u)*16 + lane/4 + (r%2)*8;
++            d[r] = dm[idx];
++            off[r] = mm[idx];
++        }
++#pragma unroll
++        for (int c = 0; c < 4; ++c) {
++            scale[c] = act[u*G + x*4 + c].s[lane%4];
++        }
++
++        __syncthreads();
++#pragma unroll
++        for (int j = 0; j < loads; ++j) {
++            sa[wid%8][part + j][lane] = a[j];
++        }
++#pragma unroll
++        for (int p = 0; p < P; ++p) {
++#pragma unroll
++            for (int i = 0; i < 2; ++i) {
++                sb[wid][p][i][lane] = b[p][i];
++            }
++        }
++        __syncthreads();
++
++        // Bring in the next 256-element group while consuming this one.
++        load(min(u + 1, nu - 1));
++        int dot[2][4][4] = {};
++#pragma unroll
++        for (int p = P - 1; p >= 0; --p) {
++            if (p < P - 1) {
++#pragma unroll
++                for (int r = 0; r < 2; ++r) {
++#pragma unroll
++                    for (int c = 0; c < 4; ++c) {
++#pragma unroll
++                        for (int i = 0; i < 4; ++i) {
++                            dot[r][c][i] = int(unsigned(dot[r][c][i]) << 4);
++                        }
++                    }
++                }
++            }
++#pragma unroll
++            for (int j = 0; j < 4; ++j) {
++#pragma unroll
++                for (int r = 0; r < 2; ++r) {
++                    const int4 aw = sa[2*y + r][j][lane];
++#pragma unroll
++                    for (int c = 0; c < 4; ++c) {
++                        const int4 bw = sb[4*x + c][p][j/2][lane];
++                        const int lo = j%2 ? bw.z : bw.x;
++                        const int hi = j%2 ? bw.w : bw.y;
++                        if (p == P - 1) {
++                            u4_mma<true>(dot[r][c], aw, lo, hi);
++                        } else {
++                            u4_mma<false>(dot[r][c], aw, lo, hi);
++                        }
++                    }
++                }
++            }
++        }
++
++        // Stored q is centered on 8. Apply the Q4_K affine correction
++        // using the activation sum, retaining FP32 across groups.
++#pragma unroll
++        for (int r = 0; r < 4; ++r) {
++            const float s = __low2float(d[r]);
++            const float zero = 8*s - __high2float(d[r])*float(off[r]);
++#pragma unroll
++            for (int c = 0; c < 4; ++c) {
++#pragma unroll
++                for (int i = 0; i < 2; ++i) {
++                    const int h = 2*(r%2) + i;
++                    const float q = float(dot[r/2][c][h]);
++                    const float ds = i ? scale[c].y : scale[c].x;
++                    const float sum = i ? scale[c].w : scale[c].z;
++                    float & v = accum[r/2][c][h];
++                    v = fmaf(s, q*ds, fmaf(zero, sum, v));
++                }
++            }
++        }
++    }
++
++#pragma unroll
++    for (int c = 0; c < 4; ++c) {
++#pragma unroll
++        for (int i = 0; i < 2; ++i) {
++            const int col = by*G*8 + 32*x + c*8 + (lane%4)*2 + i;
++            if (col < n) {
++#pragma unroll
++                for (int r = 0; r < 4; ++r) {
++                    const int row = bx*128 + y*32 + r*8 + lane/4;
++                    dst[col*m + row] = accum[r/2][c][2*(r%2) + i];
++                }
++            }
++        }
++    }
++}
+--- a/ggml/src/ggml-cuda/internal-ops.cu
++++ b/ggml/src/ggml-cuda/internal-ops.cu
+@@ -8,7 +8,7 @@
+ #include <thread>
+ 
+ #if defined(__x86_64__) || defined(_M_X64)
+-#include <immintrin.h>
++#include <emmintrin.h> // _mm_pause only. Avoid AVX-512 intrinsics in nvcc 12.4.
+ #elif defined(_M_ARM64)
+ #include <intrin.h>
+ #endif
+--- a/ggml/src/ggml-cuda/smallops-fattn.cuh
++++ b/ggml/src/ggml-cuda/smallops-fattn.cuh
+@@ -1,11 +1,11 @@
+ #pragma once
+ 
+ // Flash attention on a q8_0 KV cache: 2 K/V heads per row of 256 values, 16 query heads per K/V head, head size 128.
+-// The cache is read as q8_0 (no separate pass to f16), one warp owns one query row with its 16 heads.
++// The persistent cache is q8_0. One warp owns one query row with its 16 heads.
+ // A block handles W query rows on one chunk of the cache and writes partial sums, smallops_attn_combine adds them up.
+ 
+ #include "common.cuh"
+-#include "cp-async.cuh"
++#include "glimmer-copy.cuh"
+ 
+ #include <algorithm>
+ #include <cfloat>
+@@ -24,19 +24,36 @@
+ 
+ // K is used as stored (int8) against Q as 16 bit integers in two int8 planes, so KQ has no error besides the rounding of Q and the f32 sums.
+ static __device__ __forceinline__ void so_mma_s8(int * c, const uint32_t * a, const uint32_t * b) {
++#if __CUDA_ARCH__ == 750
++#pragma unroll
++    for (int i = 0; i < 4; ++i) {
++        const int j = 2*(i%2);
++        asm("mma.sync.aligned.m8n8k16.row.col.s32.s8.s8.s32 {%0,%1}, {%2}, {%3}, {%0,%1};"
++            : "+r"(c[j]), "+r"(c[j+1]) : "r"(a[i]), "r"(b[i/2]));
++    }
++#else
+     asm("mma.sync.aligned.m16n8k32.row.col.s32.s8.s8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+         : "+r"(c[0]), "+r"(c[1]), "+r"(c[2]), "+r"(c[3]) : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b[0]), "r"(b[1]));
++#endif
+ }
+ 
+ // f16 sums have twice the throughput of f32 sums here, they only span one batch
+ static __device__ __forceinline__ void so_mma_f16(uint32_t * c, const uint32_t * a, const uint32_t * b) {
++#if __CUDA_ARCH__ == 750
++#pragma unroll
++    for (int i = 0; i < 2; ++i) {
++        asm("mma.sync.aligned.m16n8k8.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3}, {%4}, {%0,%1};"
++            : "+r"(c[0]), "+r"(c[1]) : "r"(a[2*i]), "r"(a[2*i+1]), "r"(b[i]));
++    }
++#else
+     asm("mma.sync.aligned.m16n8k16.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3,%4,%5}, {%6,%7}, {%0,%1};"
+         : "+r"(c[0]), "+r"(c[1]) : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b[0]), "r"(b[1]));
++#endif
+ }
+ 
+ template <bool trans>
+ static __device__ __forceinline__ void so_ldmatrix(uint32_t * b, const void * p) {
+-    const unsigned int ptr = ggml_cuda_cvta_generic_to_shared((void *) p);
++    const unsigned int ptr = glimmer_smem((void *) p);
+     if constexpr (trans) {
+         asm volatile("ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {%0,%1,%2,%3}, [%4];" : "=r"(b[0]), "=r"(b[1]), "=r"(b[2]), "=r"(b[3]) : "r"(ptr));
+     } else {
+@@ -144,15 +161,15 @@
+ template <int W>
+ static __device__ __forceinline__ void so_fetch(const char * src, char * raw) {
+     const int tid = threadIdx.x;
+-    const unsigned int dst0 = ggml_cuda_cvta_generic_to_shared(raw);
++    const unsigned int dst0 = glimmer_smem(raw);
+     const unsigned int dst  = dst0 + (tid/8)*SO_RAW + 16*(tid%8);
+     const char       * src1 = src  + (tid/8)*SO_ROW + 16*(tid%8);
+ #pragma unroll
+     for (int k = 0; k < SO_NB/(4*W); ++k) {
+-        cp_async_cg_16<0>(dst + k*4*W*SO_RAW, src1 + k*4*W*SO_ROW);
++        glimmer_copy16(dst + k*4*W*SO_RAW, src1 + k*4*W*SO_ROW);
+     }
+     if (tid < SO_NB) {
+-        cp_async_cg_16<0>(dst0 + tid*SO_RAW + 128, src + tid*SO_ROW + 128);
++        glimmer_copy16(dst0 + tid*SO_RAW + 128, src + tid*SO_ROW + 128);
+     }
+ }
+ 
+@@ -160,6 +177,72 @@
+ #pragma unroll
+     for (int t = 0; t < SO_NB/8; ++t) {
+         m[t] = *(const half2 *) (mask + kb*SO_NB + 8*t + 2*(lane%4));
++    }
++}
++
++// Decode each tile once per layer and input batch. The persistent KV cache
++// stays in q8_0 format. The head starts at byte 0 or byte 136 of each row.
++static __global__ void smallops_expand_kv(so_tile * dst, const char * k, const char * v, const int batches) {
++    __shared__ __align__(16) char raw_K[SO_NB*SO_RAW];
++    __shared__ __align__(16) char raw_V[SO_NB*SO_RAW];
++    const int head = blockIdx.y;
++    const int tile = blockIdx.x;
++    const int64_t offset = int64_t(tile)*SO_NB*SO_ROW + head*128;
++    so_fetch<8>(k + offset, raw_K);
++    so_fetch<8>(v + offset, raw_V);
++    glimmer_copy_wait();
++    __syncthreads();
++    so_unpack_rows<8>(raw_K, raw_V, head*8, dst[head*batches + tile]);
++}
++
++template <int W>
++static __device__ __forceinline__ void so_copy_kv_tile(so_tile * shared, const so_tile * data) {
++    static_assert(sizeof(so_tile) % sizeof(int4) == 0 && alignof(so_tile) >= alignof(int4));
++    constexpr int count = sizeof(so_tile)/sizeof(int4);
++    int4 * dst = reinterpret_cast<int4 *>(shared);
++    const int4 * src = reinterpret_cast<const int4 *>(data);
++#pragma unroll
++    for (int i = 0; i < count; i += 32*W) {
++        if (i + threadIdx.x < count) {
++            dst[i + threadIdx.x] = __ldg(src + i + threadIdx.x);
++        }
++    }
++}
++
++// Each warp examines 64 physical cells. Use their actual positions so that
++// SWA wraparound, empty cells and out-of-order positions remain valid.
++// 0 = entirely hidden, 1 = check individual cells, 2 = entirely visible.
++template <int W>
++static __global__ void smallops_visibility(
++        const int32_t * kv, const int32_t * qp, int swa, int rows, int batches, uint8_t * state) {
++    static_assert(SO_NB == 64);
++    const int tile = blockIdx.x*4 + threadIdx.x/32;
++    if (tile >= batches) {
++        return;
++    }
++    const int lane = threadIdx.x%32;
++    const int p0 = kv[SO_NB*tile + 2*lane];
++    const int p1 = kv[SO_NB*tile + 2*lane + 1];
++    int lo = min(p0, p1);
++    int hi = max(p0, p1);
++#pragma unroll
++    for (int delta = 16; delta; delta /= 2) {
++        lo = min(lo, __shfl_xor_sync(0xffffffffu, lo, delta));
++        hi = max(hi, __shfl_xor_sync(0xffffffffu, hi, delta));
++    }
++    const int groups = (rows + W - 1)/W;
++    for (int g = blockIdx.y*32 + lane; g < groups; g += gridDim.y*32) {
++        int qlo = qp[g*W];
++        int qhi = qlo;
++#pragma unroll
++        for (int k = 1; k < W; ++k) {
++            const int pos = qp[min(rows - 1, g*W + k)];
++            qlo = min(qlo, pos);
++            qhi = max(qhi, pos);
++        }
++        const bool hidden = hi < 0 || lo > qhi || (swa > 0 && int64_t(qlo) - hi >= swa);
++        const bool whole  = lo >= 0 && hi <= qlo && (swa <= 0 || int64_t(qhi) - lo < swa);
++        state[tile*groups + g] = hidden ? 0 : whole ? 2 : 1;
+     }
+ }
+ 
+@@ -173,11 +256,13 @@
+     int             n_lists;
+ };
+ 
+-template <int W, bool MASKFREE = false, bool BLOCKS = false>
++template <int W, bool MASKFREE = false, bool BLOCKS = false, bool EXPANDED = false>
+ static __device__ __forceinline__ void so_attn_impl(
+         const so_query * Q, const char * K, const char * V, const half * mask, const int64_t mask_stride,
+         float * parts, float2 * meta, const int n_rows, const int n_batches, const float scale,
+-        const int32_t * kv_pos, const int32_t * q_pos, const int n_swa, const so_blocks blocks) {
++        const int32_t * kv_pos, const int32_t * q_pos, const int n_swa, const so_blocks blocks,
++        const so_tile * expanded = nullptr, const uint8_t * visibility = nullptr) {
++    static_assert(!EXPANDED || (MASKFREE && !BLOCKS));
+     const int lane = threadIdx.x % 32;
+     const int head = blockIdx.z;
+     const int row  = blockIdx.y*W + threadIdx.x/32;
+@@ -214,14 +299,18 @@
+     };
+     int kb = !BLOCKS || k_beg < k_end ? at(k_beg) : 0;
+ 
+-    K    += 128*head;
+-    V    += 128*head;
++    if constexpr (!EXPANDED) {
++        K += 128*head;
++        V += 128*head;
++    }
+     if constexpr (!MASKFREE) {
+         mask += (active ? row : 0)*mask_stride;
+     }
+ 
+-    so_fetch<W>(K + (int64_t) kb*SO_NB*SO_ROW, raw_K);
+-    so_fetch<W>(V + (int64_t) kb*SO_NB*SO_ROW, raw_V);
++    if constexpr (!EXPANDED) {
++        so_fetch<W>(K + (int64_t) kb*SO_NB*SO_ROW, raw_K);
++        so_fetch<W>(V + (int64_t) kb*SO_NB*SO_ROW, raw_V);
++    }
+ 
+     half2 m[SO_NB/8] = {};
+     if constexpr (!MASKFREE) {
+@@ -254,13 +343,25 @@
+         if (more) {
+             kb_next = at(k_at + 1);
+         }
+-        cp_async_wait_all();
++        int vis = 1;
++        if constexpr (EXPANDED) {
++            // All warps read the same flag. A block can skip the tile before loading it.
++            vis = __ldg(visibility + kb*gridDim.y + blockIdx.y);
++            if (vis == 0) {
++                continue;
++            }
++        }
++        glimmer_copy_wait();
+         __syncthreads();
+-        so_unpack_rows<W>(raw_K, raw_V, off, tile);
++        if constexpr (EXPANDED) {
++            so_copy_kv_tile<W>(&tile, expanded + head*n_batches + kb);
++        } else {
++            so_unpack_rows<W>(raw_K, raw_V, off, tile);
++        }
+         __syncthreads();
+ 
+         float c[SO_NB/8][4] = {};
+-        if (more) {
++        if (!EXPANDED && more) {
+             so_fetch<W>(K + (int64_t) kb_next*SO_NB*SO_ROW, raw_K);
+             so_fetch<W>(V + (int64_t) kb_next*SO_NB*SO_ROW, raw_V);
+         }
+@@ -269,8 +370,8 @@
+         }
+ 
+         // lane l checks cells 2*l and 2*l+1, two ballots pack all 64 keep bits of the batch
+-        uint32_t keep_lo = 0, keep_hi = 0;
+-        if constexpr (MASKFREE) {
++        uint32_t keep_lo = 0xffffffffu, keep_hi = 0xffffffffu;
++        if (MASKFREE && vis != 2) {
+             const int32_t * kp = kv_pos + kb*SO_NB + 2*lane;
+             const int32_t p0 = __ldg(kp);
+             const int32_t p1 = __ldg(kp + 1);
+@@ -420,6 +521,16 @@
+         float * parts, float2 * meta, const int n_rows, const int n_batches, const float scale, const so_blocks blocks) {
+     ggml_cuda_pdl_sync();
+     so_attn_impl<W, true, BLOCKS>(Q, K, V, nullptr, 0, parts, meta, n_rows, n_batches, scale, kv_pos, q_pos, n_swa, blocks);
++}
++
++template <int W>
++__launch_bounds__(32*W, 8/W)
++static __global__ void smallops_attn_expanded(
++        const so_query * Q, const so_tile * kv, const uint8_t * visibility,
++        const int32_t * kv_pos, const int32_t * q_pos, const int n_swa,
++        float * parts, float2 * meta, const int n_rows, const int n_batches, const float scale) {
++    ggml_cuda_pdl_sync();
++    so_attn_impl<W, true, false, true>(Q, nullptr, nullptr, nullptr, 0, parts, meta, n_rows, n_batches, scale, kv_pos, q_pos, n_swa, {}, kv, visibility);
+ }
+ 
+ // sums the parts of head i, undoes the Hadamard rotation of V and applies the sigmoid gate: r = H(VKQ)*sigmoid(gate)
+--- a/ggml/src/ggml-cuda/smallops.cu
++++ b/ggml/src/ggml-cuda/smallops.cu
+@@ -374,15 +374,23 @@
+         }
+     }
+ 
+-    // Long-context: 8 query rows per block halve K/V loads/unpack when the old schedule filled 160
+-    // blocks (n_chunks kept from SO_W=4; per-row arithmetic unchanged -> bit-identical). Short and
+-    // SWA regimes keep W=4 where W=8 would use only half the SMs.
+     static const bool w8_enabled = [] { const char * e = getenv("GLIMMER_ATTN_W8"); return e && atoi(e) != 0; }();
+-    const int  ref_groups = 2*((n_rows + SO_W - 1)/SO_W);
+-    const bool attn_w8 = w8_enabled && blocks.n_lists <= 1 /* the lists are per 4 rows */ && n_rows % 8 == 0 && n_batches >= 120 && ref_groups*n_batches >= 480;
+-    const int  attn_w  = attn_w8 ? 8 : SO_W;
+-    const int n_groups  = (n_rows + attn_w - 1)/attn_w;
+-    const int n_chunks  = so_attn_chunks(n_rows, n_batches);
++    static const bool kv_enabled = [] { const char * e = getenv("GLIMMER_KV_TILE"); return e && atoi(e) == 1; }();
++    // The compact position mask contains only this sequence. Mixed batches keep their block lists.
++    // Tested on TITAN RTX (72 SMs) and RTX 2080 Ti (68 SMs). At 256K, two
++    // heads use at most 216 MiB of transient tiles. Small decode batches and
++    // tree masks keep their path.
++    const auto & device = ggml_cuda_info().devices[ctx.device];
++    const bool tiled = kv_enabled && device.cc == 750 && device.nsm >= 68 && mask_free && blocks.n_lists <= 1 &&
++            n_rows >= 256 && n_rows <= 1536 && n_batches <= 4096;
++    // Use W4 for short expanded histories. Keep the original chunk count
++    // to preserve floating-point reduction order regardless of warp count.
++    const int ref_groups = 2*((n_rows + SO_W - 1)/SO_W);
++    const bool use_w8 = tiled ? n_batches >= 768 : (n_batches >= 120 && ref_groups*n_batches >= 480);
++    const bool attn_w8 = w8_enabled && blocks.n_lists <= 1 && n_rows % 8 == 0 && use_w8;
++    const int  attn_w = attn_w8 ? 8 : SO_W;
++    const int n_groups = (n_rows + attn_w - 1)/attn_w;
++    const int n_chunks = so_attn_chunks(n_rows, n_batches);
+     const int n_heads   = 2*SO_HEADS*n_rows;
+     const int n_vec     = (2*SO_HEADS + 4)*n_rows;
+ 
+@@ -401,11 +409,27 @@
+             query.ptr, (char *) qkv.k_set->data, (char *) qkv.v_set->data,
+             (const int64_t *) qkv.k_set->src[1]->data, (const int64_t *) qkv.v_set->src[1]->data, rope, qkv.eps, n_vec);
+         const ggml_cuda_kernel_launch_params params_a(dim3(n_chunks, n_groups, 2), dim3(32*attn_w, 1, 1), 0, stream);
+-        ggml_cuda_kernel_launch(blocks.data ? (attn_w8 ? smallops_attn_maskfree<8, true>  : smallops_attn_maskfree<SO_W, true>) :
+-                                              (attn_w8 ? smallops_attn_maskfree<8, false> : smallops_attn_maskfree<SO_W, false>), params_a,
+-            query.ptr, (const char *) K->data, (const char *) V->data,
+-            (const int32_t *) kv_pos->data, (const int32_t *) q_pos->data, ggml_get_op_params_i32(m.fa, 5),
+-            parts.ptr, meta.ptr, n_rows, n_batches, scale, blocks);
++        if (tiled) {
++            ggml_cuda_pool_alloc<so_tile> kv(ctx.pool(), 2*n_batches);
++            ggml_cuda_pool_alloc<uint8_t> visibility(ctx.pool(), n_batches*n_groups);
++            const int win = ggml_get_op_params_i32(m.fa, 5);
++            const int32_t * kp = (const int32_t *) kv_pos->data;
++            const int32_t * qp = (const int32_t *) q_pos->data;
++            const ggml_cuda_kernel_launch_params params_v(dim3((n_batches + 3)/4, std::min(4, (n_groups + 31)/32)), 128, 0, stream);
++            const ggml_cuda_kernel_launch_params params_k(dim3(n_batches, 2), 256, 0, stream);
++            ggml_cuda_kernel_launch(attn_w8 ? smallops_visibility<8> : smallops_visibility<4>, params_v,
++                    kp, qp, win, n_rows, n_batches, visibility.ptr);
++            ggml_cuda_kernel_launch(smallops_expand_kv, params_k, kv.ptr, (const char *) K->data, (const char *) V->data, n_batches);
++            ggml_cuda_kernel_launch(attn_w8 ? smallops_attn_expanded<8> : smallops_attn_expanded<4>, params_a,
++                    query.ptr, kv.ptr, visibility.ptr, kp, qp, win, parts.ptr, meta.ptr, n_rows, n_batches, scale);
++        } else {
++            ggml_cuda_kernel_launch(blocks.data ? (attn_w8 ? smallops_attn_maskfree<8, true>  : smallops_attn_maskfree<SO_W, true>) :
++                                                  (attn_w8 ? smallops_attn_maskfree<8, false> : smallops_attn_maskfree<SO_W, false>), params_a,
++                query.ptr, (const char *) K->data, (const char *) V->data,
++                (const int32_t *) kv_pos->data, (const int32_t *) q_pos->data, ggml_get_op_params_i32(m.fa, 5),
++                parts.ptr, meta.ptr, n_rows, n_batches, scale, blocks);
++        }
++
+         ggml_cuda_u4_plan plan;
+         if (m.gate && so_plan_weights(cgraph, m.last, m.out, plan) && plan.nu == SO_HEADS) {
+             ggml_cuda_pool_alloc<char> act(ctx.pool(), ggml_cuda_u4_act_size(plan));
+--- a/ggml/src/ggml-cuda/u4-kernels.cuh
++++ b/ggml/src/ggml-cuda/u4-kernels.cuh
+@@ -182,9 +182,29 @@
+     return v;
+ }
+ 
++#if __CUDA_ARCH__ == 750
++template <bool b_signed>
++static __device__ __forceinline__ void u4_mma_8x8(int * c, int a, int b) {
++    if constexpr (b_signed) {
++        asm("mma.sync.aligned.m8n8k32.row.col.s32.s4.s4.s32 {%0,%1},{%2},{%3},{%0,%1};"
++            : "+r"(c[0]), "+r"(c[1]) : "r"(a), "r"(b));
++    } else {
++        asm("mma.sync.aligned.m8n8k32.row.col.s32.s4.u4.s32 {%0,%1},{%2},{%3},{%0,%1};"
++            : "+r"(c[0]), "+r"(c[1]) : "r"(a), "r"(b));
++    }
++}
++#endif
++
+ // c += a*b, only the plane with the sign bits is signed
+ template <bool b_signed>
+ static __device__ __forceinline__ void u4_mma(int (&c)[4], const int4 & a, const int b0, const int b1) {
++#if __CUDA_ARCH__ == 750
++    // Two 8-row tiles, each with two consecutive K=32 fragments.
++    u4_mma_8x8<b_signed>(c,     a.x, b0);
++    u4_mma_8x8<b_signed>(c + 2, a.y, b0);
++    u4_mma_8x8<b_signed>(c,     a.z, b1);
++    u4_mma_8x8<b_signed>(c + 2, a.w, b1);
++#else
+     if constexpr (b_signed) {
+         asm("mma.sync.aligned.m16n8k64.row.col.s32.s4.s4.s32 {%0,%1,%2,%3},{%4,%5,%6,%7},{%8,%9},{%0,%1,%2,%3};"
+             : "+r"(c[0]), "+r"(c[1]), "+r"(c[2]), "+r"(c[3]) : "r"(a.x), "r"(a.y), "r"(a.z), "r"(a.w), "r"(b0), "r"(b1));
+@@ -192,6 +212,7 @@
+         asm("mma.sync.aligned.m16n8k64.row.col.s32.s4.u4.s32 {%0,%1,%2,%3},{%4,%5,%6,%7},{%8,%9},{%0,%1,%2,%3};"
+             : "+r"(c[0]), "+r"(c[1]), "+r"(c[2]), "+r"(c[3]) : "r"(a.x), "r"(a.y), "r"(a.z), "r"(a.w), "r"(b0), "r"(b1));
+     }
++#endif
+ }
+ 
+ // Block: ncg column groups and nv*nt tiles of 16 rows, nt tiles per warp share the activation loads. The nw warps of a tile group split the units.
+--- a/ggml/src/ggml-cuda/u4.cu
++++ b/ggml/src/ggml-cuda/u4.cu
+@@ -1,4 +1,8 @@
+ #include "u4.cuh"
++#include "mm.cuh"
++#include "glimmer-prefill.cuh"
++#include "glimmer-tiled.cuh"
++#include <cstring>
+ #include "u4-kernels.cuh"
+ 
+ #include <algorithm>
+@@ -75,6 +79,18 @@
+ template <int P>
+ static u4_kernel<P> u4_select(const int ncol, const bool swiglu, const bool lora) {
+     constexpr bool p3 = P == 3;
++    // On Turing, wide verification puts pressure on registers.
++    // Use one gate/up pair and preserve the two reduction warps.
++    if (p3 && swiglu && ncol > 16 && ncol <= 32) {
++        return ncol <= 24 ? u4_get_kernel<P, 3, 2, 2, 1, true, true, false>()
++                          : u4_get_kernel<P, 4, 2, 2, 1, true, true, false>();
++    }
++    // Three or four DFlash2 noise blocks arrive as 48 or 64 columns.
++    // The SM75 4x4 kernel spills heavily here. Keep eight row tiles
++    // per CTA and one reduction warp per pair of gate/up fragments.
++    if (p3 && swiglu && ncol > 32 && ncol <= 64) {
++        return u4_get_kernel<P, 4, 2, 1, 8, false, true, false>();
++    }
+     if (swiglu) {
+         switch (u4_ncg(ncol, swiglu)) {
+             case 1:  return u4_get_kernel<P, 1, 2, p3 ? 2 : 4, 1, false, true, false>();
+@@ -188,9 +204,112 @@
+     mats.n++;
+ }
+ 
++// Wide prompt batches benefit from ggml's existing Q4_K matrix kernel on
++// Turing. Only restore one weight at a time. Keep decode and tree rows packed.
++static bool glimmer_wide_prompt(const ggml_tensor * mm) {
++    static const int threshold = [] {
++        const char * e = getenv("GLIMMER_PREFILL_MIN");
++        return e ? atoi(e) : 0;
++    }();
++    if (threshold <= 0 || ggml_nrows(mm->src[1]) < std::max(threshold, 65)) {
++        return false;
++    }
++    const auto * w = mm->src[0];
++    return ggml_cuda_info().devices[ggml_cuda_get_device()].cc == 750 &&
++        w->ne[0] % 256 == 0 && w->ne[1] % 16 == 0 && ggml_is_matrix(w) &&
++        ggml_nelements(w)/256 <= (1 << 22) && ggml_get_op_params_i32(mm, 2) == 0;
++}
++
++// Keep tree verification, small prompts and uncommon shapes on the old path.
++// Use the actual group count to select the SM75 activation layout.
++static int glimmer_prompt_planes(const ggml_tensor * mm) {
++    static const int mode = [] {
++        const char * value = getenv("GLIMMER_PREFILL_MODE");
++        if (value && !strcmp(value, "8"))     return 2;
++        if (value && !strcmp(value, "12"))    return 3;
++        if (value && !strcmp(value, "mixed")) return -1;
++        return 0;
++    }();
++    if (!mode || !ggml_cuda_u4_supported(mm) || !glimmer_wide_prompt(mm)) {
++        return 0;
++    }
++    const ggml_tensor * w = mm->src[0];
++    const int64_t n = ggml_nrows(mm->src[1]);
++    if (w->ne[1]%128 || w->ne[0]/256 > 65535 || ggml_nelements(w) > 150000000 ||
++            n > 65536 || w->ne[1]*n > INT32_MAX) {
++        return 0;
++    }
++    // Glimmer 30B feed-forward expansion (up and gate), not down or attention.
++    if (mode == -1) {
++        return w->ne[0] == 6656 && w->ne[1] == 19968 ? 2 : 3;
++    }
++    return mode;
++}
++
++template<int P, int G>
++static void glimmer_prompt_batch(ggml_backend_cuda_context & ctx, const ggml_tensor * x,
++                                 const glimmer_projections & mats, int rows) {
++    const int nu = x->ne[0]/256, n = ggml_nrows(x);
++    const int groups = (n + G*8 - 1)/(G*8);
++    ggml_cuda_pool_alloc<u4_act<P>> act(ctx.pool(), size_t(groups)*nu*G);
++    u4_quantize<P><<<dim3(nu, groups*G), dim3(32, 8), 0, ctx.stream()>>>(
++        static_cast<const float *>(x->data), x->nb[1]/sizeof(float), nullptr, act.get(), nu, G, n);
++    CUDA_CHECK(cudaGetLastError());
++    glimmer_prefill_mm<P, G><<<dim3(rows/128, groups), dim3(32, G), 0, ctx.stream()>>>(
++        mats, act.get(), nu, n);
++    CUDA_CHECK(cudaGetLastError());
++}
++
++static void glimmer_prompt_run(ggml_backend_cuda_context & ctx, const ggml_tensor ** ops, int count, int planes) {
++    glimmer_projections mats = {};
++    int rows = 0;
++    for (int j = 0; j < count; ++j) {
++        mats.weights[j] = static_cast<const char *>(ops[j]->src[0]->data);
++        mats.output[j] = static_cast<float *>(ops[j]->data);
++        mats.rows[j] = ops[j]->src[0]->ne[1];
++        rows += mats.rows[j];
++    }
++    const ggml_tensor * x = ops[0]->src[1];
++    const int tail = ggml_nrows(x)%128;
++    if (planes == 3) {
++        glimmer_prompt_batch<3, 8>(ctx, x, mats, rows);
++    } else if (tail > 0 && tail <= 64) {
++        glimmer_prompt_batch<2, 8>(ctx, x, mats, rows);
++    } else {
++        glimmer_prompt_batch<2, 16>(ctx, x, mats, rows);
++    }
++}
++
++static void glimmer_wide_mat(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
++    ggml_tensor w = *dst->src[0];
++    w.type = GGML_TYPE_Q4_K;
++    w.nb[0] = ggml_type_size(w.type);
++    w.nb[1] = ggml_row_size(w.type, w.ne[0]);
++    w.nb[2] = w.nb[3] = w.nb[1]*w.ne[1];
++    const int blocks = ggml_nelements(&w)/256;
++    ggml_cuda_pool_alloc<uint32_t> tmp(ctx.pool(), size_t(blocks)*36);
++    glimmer_restore_q4k<<<(blocks+7)/8, dim3(32,8), 0, ctx.stream()>>>(
++        static_cast<const uint8_t *>(w.data), tmp.get(), w.ne[0]/256, blocks);
++    CUDA_CHECK(cudaGetLastError());
++    w.data = tmp.get();
++    ggml_tensor op = *dst;
++    op.src[0] = &w;
++    ggml_cuda_op_mul_mat(ctx, &op);
++}
++
+ void ggml_cuda_u4_mul_mat(ggml_backend_cuda_context & ctx, ggml_tensor * dst, const ggml_cuda_u4_source * source) {
+     if (ggml_get_op_params_i32(dst, 2) != 0) {
+         return; // done by the DFlash2 lattice op, see ggml_dflash2_lattice_set_partial
++    }
++    if (!source && glimmer_wide_prompt(dst)) {
++        const int planes = glimmer_prompt_planes(dst);
++        if (planes) {
++            const ggml_tensor * op = dst;
++            glimmer_prompt_run(ctx, &op, 1, planes);
++            return;
++        }
++        glimmer_wide_mat(ctx, dst);
++        return;
+     }
+     static const bool ref = getenv("GGML_CUDA_U4_REF") != nullptr; // accuracy checks, set GGML_CUDA_U4_FUSION=0 with it
+     if (ref && !source) {
+@@ -261,7 +380,7 @@
+ 
+ bool ggml_cuda_u4_make_plan(const ggml_cgraph * cgraph, const int i, ggml_cuda_u4_plan & plan) {
+     const ggml_tensor * mm = cgraph->nodes[i];
+-    if (!ggml_cuda_u4_is_mm(mm) || !u4_fusion_enabled()) {
++    if (!ggml_cuda_u4_is_mm(mm) || !u4_fusion_enabled() || glimmer_wide_prompt(mm)) {
+         return false;
+     }
+     u4_mats & mats = plan.mats;
+@@ -330,6 +449,30 @@
+ }
+ 
+ int ggml_cuda_u4_try_fuse(ggml_backend_cuda_context & ctx, const ggml_cgraph * cgraph, const int i, const ggml_cuda_u4_source * source) {
++    // Adjacent Q/K/V/gate or FFN up/gate projections share an input.
++    // Only consume consecutive nodes, writing each original result separately.
++    const ggml_tensor * first = cgraph->nodes[i];
++    if (!source && ggml_cuda_u4_is_mm(first) && u4_fusion_enabled()) {
++        const int planes = glimmer_prompt_planes(first);
++        if (planes) {
++            const ggml_tensor * ops[4] = { first };
++            int count = 1;
++            while (count < 4 && i + count < cgraph->n_nodes) {
++                const ggml_tensor * node = cgraph->nodes[i + count];
++                if (!ggml_cuda_u4_is_mm(node) || node->src[1] != first->src[1] ||
++                        glimmer_prompt_planes(node) != planes ||
++                        std::any_of(ops, ops + count, [&](const ggml_tensor * t) { return u4_overlap(t, node); })) {
++                    break;
++                }
++                ops[count++] = node;
++            }
++            if (count > 1) {
++                glimmer_prompt_run(ctx, ops, count, planes);
++                return count - 1;
++            }
++            return 0;
++        }
++    }
+     ggml_cuda_u4_plan plan;
+     if (!ggml_cuda_u4_make_plan(cgraph, i, plan) || plan.last == i || (source && plan.lora_a)) {
+         return 0;
+--- a/src/llama-model-loader.cpp
++++ b/src/llama-model-loader.cpp
+@@ -1643,6 +1643,18 @@
+ }
+ 
+ void llama_model_loader::init_mappings(bool prefetch, llama_mlocks * mlock_mmaps) {
++    if (!q4u_mappings.empty()) {
++        size_t blocks = 0, packed = 0;
++        for (const auto & entry : ctx_map) {
++            for (ggml_tensor * t = ggml_get_first_tensor(entry.second.get()); t; t = ggml_get_next_tensor(entry.second.get(), t)) {
++                if (t->type == GGML_TYPE_Q4_U) {
++                    ++packed;
++                    blocks += ggml_nelements(t)/256;
++                }
++            }
++        }
++        LLAMA_LOG_INFO("glimmer_q4u packed=%zu blocks=%zu saved_bytes=%zu\n", packed, blocks, blocks*11);
++    }
+     q4u_mappings.clear();
+ 
+     // note: read_lazy also requires mmap; this condition make sure it's usable even when --load-mode is not set to mmap
+--- a/tools/server/server-common.h
++++ b/tools/server/server-common.h
+@@ -452,6 +452,10 @@
+     uint64_t n_draft_tokens      = 0;
+     uint64_t n_draft_accepted    = 0;
+     uint64_t n_draft_verif_steps = 0;
++    uint64_t n_tree_steps        = 0;
++    uint64_t n_tree_nodes        = 0;
++    uint64_t n_tree_forks        = 0;
++    uint64_t n_tree_alternates   = 0;
+ 
+     // these are absolute timestamps (in us)
+     // note: must be signed - they are subtracted before the later ones are set
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -28,6 +28,8 @@
+ 
+ #include <algorithm>
+ #include <cstddef>
++#include <cstdlib>
++#include <cstring>
+ #include <cinttypes>
+ #include <deque>
+ #include <exception>
+@@ -901,6 +903,10 @@
+             SLT_INF(*this,
+                     "draft acceptance = %0.5f (%5d accepted / %5d generated), mean len = %5.2f\n",
+                     draft_ratio, n_draft_accepted, n_draft_total, mean_acc_len);
++            SLT_INF(*this, "glimmer_verify steps=%d trees=%llu nodes=%llu branched=%llu alternate_edges=%llu\n",
++                    n_draft_verif_steps, (unsigned long long) stats.n_tree_steps,
++                    (unsigned long long) stats.n_tree_nodes, (unsigned long long) stats.n_tree_forks,
++                    (unsigned long long) stats.n_tree_alternates);
+             SLT_TRC(*this,
+                     "     acc per pos = (%s)\n", acceptance_rates_per_pos.c_str());
+         }
+@@ -4285,7 +4291,9 @@
+             // env SPEC_TREE_TOTAL: nodes of all trees of a batch. Above 32 the kernels read the weights twice (RTX 3090: 45 instead of 20 ms)
+             static const int32_t n_total = [] { const char * e = getenv("SPEC_TREE_TOTAL"); return e ? atoi(e) : 32; }();
+             const int32_t n_max = std::min<int32_t>(std::min(64, std::max(n_total, 8*n_gen)), llama_n_ubatch(ctx_tgt));
+-            const int32_t n_res = std::min(n_tree, n_max/n_gen/8*8);
++            // Three generators share 30 of the 32 rows on Turing. The block
++            // mask covers a group that straddles two sequences with their union.
++            const int32_t n_res = std::min(n_tree, n_max/n_gen);
+             // a batch with trees must not fail for lack of cells: it cannot be retried in smaller parts
+             const int64_t n_need = (int64_t) n_gen*n_res + (others ? llama_n_batch(ctx_tgt) : 0) + 256;
+             return n_res >= 8 && (int64_t) llama_n_ctx(ctx_tgt) - n_used >= n_need ? n_res : 0;
+@@ -4873,7 +4881,17 @@
+                         alora_disabled_id = enabled_loras[0];
+                     }
+ 
+-                    bool do_checkpoint = params_base.n_ctx_checkpoints > 0;
++                    // The local Glimmer launcher opts into adaptive checkpoints. A
++                    // cacheless request cannot use the snapshots it would create.
++                    static const bool glimmer_adaptive = [] {
++                        const char * mode = std::getenv("GLIMMER_PREFILL_MODE");
++                        return mode && (!std::strcmp(mode, "8") || !std::strcmp(mode, "12") || !std::strcmp(mode, "mixed"));
++                    }();
++                    const bool adaptive = glimmer_adaptive && n_swa_reuse > 0;
++                    bool do_checkpoint = params_base.n_ctx_checkpoints > 0 && (!adaptive || slot.task->params.cache_prompt);
++                    // For a single short batch, keep the end checkpoint used by
++                    // follow-ups without splitting the input at each user message.
++                    const bool single_batch = adaptive && slot.task->n_tokens() <= std::min(n_swa_reuse, n_ubatch);
+ 
+                     // make checkpoints only for completion tasks
+                     do_checkpoint = do_checkpoint && slot.task->type == SERVER_TASK_TYPE_COMPLETION;
+@@ -4989,7 +5007,7 @@
+                         slot.prompt.tokens.push_back(cur_tok);
+ 
+                         // break at the last user message, or at user messages at least min step past the last checkpoint
+-                        if (do_checkpoint && spans.is_user_start(slot.prompt.n_tokens())) {
++                        if (do_checkpoint && !single_batch && spans.is_user_start(slot.prompt.n_tokens())) {
+                             const auto pos = slot.prompt.n_tokens();
+                             const auto & checkpoints = slot.prompt.checkpoints;
+ 
+@@ -5049,9 +5067,20 @@
+ 
+                         slot.init_sampler();
+                     } else {
+-                        // skip ordinary mid-prompt checkpoints, unless the batch starts a user
+-                        // message or we are near the end of the prompt
+-                        if (!is_user_start && !near_prompt_end) {
++                        // A long user message can change well before its tail. Save the
++                        // SWA state before the next batch without splitting that batch.
++                        // Spread snapshots out on longer prompts to bound the added RAM.
++                        static const bool periodic = [] {
++                            const char * value = std::getenv("GLIMMER_SWA_PERIODIC");
++                            return value && !std::strcmp(value, "1");
++                        }();
++                        const int32_t length = slot.task->n_tokens();
++                        const int32_t interval = std::max<int32_t>(8192, length/9);
++                        const bool mid = periodic && do_checkpoint && adaptive && !has_mtmd &&
++                            length >= 16384 && n_tokens_start >= interval &&
++                            (slot.prompt.checkpoints.empty() ||
++                             n_tokens_start >= slot.prompt.checkpoints.back()->n_tokens + interval);
++                        if (!is_user_start && !near_prompt_end && !mid) {
+                             do_checkpoint = false;
+                         }
+                     }
+@@ -5559,6 +5588,24 @@
+                 if (!spec_tree.empty()) {
+                     std::vector<int32_t> path;
+                     accepted = common_sampler_sample_and_accept_tree(slot.smpl.get(), slot.ctx_tgt, spec_i_batch[0], spec_tree, path, &slot.spec_entropy);
++                    // Children are appended in breadth-first order. Count sibling
++                    // groups and accepted non-first children without copying logits.
++                    ++slot.stats.n_tree_steps;
++                    slot.stats.n_tree_nodes += spec_tree.nodes.size();
++                    uint64_t parents = 0;
++                    uint64_t alternatives = 0;
++                    GGML_ASSERT(spec_tree.nodes.size() <= 64);
++                    for (size_t i = 1; i < spec_tree.nodes.size(); ++i) {
++                        const uint64_t bit = uint64_t(1) << spec_tree.nodes[i].parent;
++                        if (parents & bit) {
++                            alternatives |= uint64_t(1) << i;
++                        }
++                        parents |= bit;
++                    }
++                    slot.stats.n_tree_forks += alternatives != 0;
++                    for (const int32_t node : path) {
++                        slot.stats.n_tree_alternates += (alternatives >> node) & 1;
++                    }
+                     for (size_t i = 0; i < path.size(); ++i) {
+                         path[i] = spec_i_batch[path[i]];
+                     }

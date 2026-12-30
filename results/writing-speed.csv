@@ -1,0 +1,16 @@
+engine,model,drafter,layers_first,layers_main,window,run,request,tokens_per_second,ms_per_step,tokens_per_step
+llama.cpp b13665,INT4-Q4_K,Q2_K_S-MIX + n-gram,33,19,262144,1,code,62.0,,
+llama.cpp b13665,INT4-Q4_K,Q2_K_S-MIX + n-gram,33,19,262144,1,prose,27.2,,
+llama.cpp b13665,INT4-Q4_K,Q2_K_S-MIX + n-gram,33,19,262144,1,reasoning,49.9,,
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,33,19,262144,1,code,131.9,,
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,33,19,262144,1,prose,63.1,,
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,33,19,262144,1,reasoning,120.2,,
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,33,19,262144,2,code,131.9,,
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,33,19,262144,2,prose,65.1,,
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,33,19,262144,2,reasoning,128.0,,
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,34,18,524288,1,code,139.4,41.4,5.77
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,34,18,524288,1,prose,60.7,41.6,2.53
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,34,18,524288,1,reasoning,115.9,42.4,4.91
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,36,16,524288,1,code,114.3,42.3,4.84
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,36,16,524288,1,prose,60.8,42.7,2.60
+glimmer-turbo,INT4-Q4_K,INT4-Q4_K,36,16,524288,1,reasoning,118.3,43.2,5.11

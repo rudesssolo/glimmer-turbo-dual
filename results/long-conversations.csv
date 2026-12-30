@@ -1,0 +1,4 @@
+engine,model,layers_first,layers_main,window,pipeline,pictures,tokens_read,read_tok_s,codes_found_of_5,prose_after_tok_s
+llama.cpp b13665,UD-Q4_K_XL,30,22,262144,on,no,249600,571,5,16.8
+glimmer-turbo,INT4-Q4_K,30,22,262144,on,no,249600,900,5,40.5
+glimmer-turbo,INT4-Q4_K,34,18,524288,off,yes,510491,645,5,30.2

@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1344" height="780" viewBox="0 0 1344 780" role="img" font-family='Inter, "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif'>
+<title>glimmer-turbo on two GPUs</title>
+<desc>The Quadro RTX 5000 runs the first 33 or 36 layers and the picture reader. The RTX 4070 Ti runs the last 19 or 16 layers, the output and the drafter. Draft trees made by the drafter go back to the first layer and are checked by all 52 layers.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0c1726"/><stop offset="1" stop-color="#0b1420"/></linearGradient>
+<linearGradient id="c1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#155a70"/><stop offset="1" stop-color="#0f3444"/></linearGradient>
+<linearGradient id="c2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15694b"/><stop offset="1" stop-color="#0e3b30"/></linearGradient>
+<linearGradient id="ar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38c5e6"/><stop offset="1" stop-color="#2fd48b"/></linearGradient>
+<pattern id="gr" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#16273a" stroke-width="1"/></pattern></defs>
+<rect width="1344" height="780" rx="14" fill="url(#bg)"/><rect width="1344" height="780" rx="14" fill="url(#gr)"/>
+<text x="52" y="70" font-size="32" font-weight="700" fill="#fff" text-anchor="start">One model on two different GPUs: glimmer-turbo-dual</text>
+<text x="52" y="102" font-size="17" font-weight="400" fill="#a9bccb" text-anchor="start">Muse Glimmer 1.5 30B (Meta INT4-Q4_K)  •  llama.cpp with the glimmer-turbo patches (sm_75 + sm_89 in one program)</text>
+<rect x="1078" y="42" width="214" height="38" rx="8" fill="#0e3a2c" stroke="#2fd48b" stroke-width="1.5" />
+<circle cx="1098" cy="61" r="5" fill="#2fd48b"/>
+<text x="1112" y="66.5" font-size="14.5" font-weight="600" fill="#8df0c0" text-anchor="start">STATUS: IN DAILY USE</text>
+<rect x="52" y="130" width="1240" height="106" rx="10" fill="#15263a" stroke="#3c566e" stroke-width="1.5" />
+<text x="672" y="161" font-size="18" font-weight="600" fill="#e8f0f7" text-anchor="middle">Windows 11 host (HAGS on)   •   Ryzen 9 5900X (12 cores)   •   48 GB DDR4</text>
+<line x1="52" y1="178" x2="1292" y2="178" stroke="#3c566e"/>
+<rect x="76" y="190" width="408" height="34" rx="7" fill="#1b3149" stroke="#3c566e" stroke-width="1.5" />
+<g transform="translate(86 197) scale(.84)">
+<g transform="translate(0 0)"><path d="M3 4h18v16H3ZM7 9l3 3-3 3M12 15h5" fill="none" stroke="#38c5e6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+<text x="114" y="212.5" font-size="14.5" font-weight="500" fill="#e8f0f7" text-anchor="start">OpenCode → port 8081: 97.4% of the prompt reused</text>
+<rect x="530" y="190" width="256" height="34" rx="7" fill="#1b3149" stroke="#3c566e" stroke-width="1.5" />
+<g transform="translate(540 197) scale(.84)">
+<g transform="translate(0 0)"><path d="M12 3c5 0 8 1.300 8 3s-3 3-8 3-8-1.300-8-3 3-3 8-3ZM4 6v12c0 1.700 3 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3 3 8 3s8-1.300 8-3" fill="none" stroke="#38c5e6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+<text x="568" y="212.5" font-size="14.5" font-weight="500" fill="#e8f0f7" text-anchor="start">Window: 256K or 512K (q8_0)</text>
+<rect x="832" y="190" width="168" height="34" rx="7" fill="#1b3149" stroke="#3c566e" stroke-width="1.5" />
+<g transform="translate(842 197) scale(.84)">
+<g transform="translate(0 0)"><path d="M13 2 4 14h7l-1 8 9-12h-7Z" fill="none" stroke="#38c5e6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+<text x="870" y="212.5" font-size="14.5" font-weight="500" fill="#e8f0f7" text-anchor="start">CUDA graphs: on</text>
+<rect x="1046" y="190" width="222" height="34" rx="7" fill="#1b3149" stroke="#3c566e" stroke-width="1.5" />
+<g transform="translate(1056 197) scale(.84)">
+<g transform="translate(0 0)"><path d="M4 7h5l6 10h5M4 17h5l2-3M13 10l2-3h5M18 5l2 2-2 2M18 15l2 2-2 2" fill="none" stroke="#38c5e6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+<text x="1084" y="212.5" font-size="14.5" font-weight="500" fill="#e8f0f7" text-anchor="start">Pipeline parallelism: off</text>
+<rect x="52" y="270" width="520" height="322" rx="12" fill="url(#c1)" stroke="#38c5e6" stroke-width="2" />
+<text x="312.0" y="304" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">CUDA1: Quadro RTX 5000 (16 GB)</text>
+<text x="312.0" y="327" font-size="14.5" font-weight="400" fill="#c3dbe4" text-anchor="middle">Turing sm_75, 48 SM   •   OcuLink dock, PCIe 3.0 x4</text>
+<line x1="52" y1="341" x2="572" y2="341" stroke="#38c5e6" stroke-opacity=".45"/>
+<rect x="70" y="354" width="484" height="54" rx="8" fill="#0b1f2c" fill-opacity=".55" stroke="none" stroke-width="1.5" />
+<rect x="70" y="354" width="484" height="54" rx="8" fill="none" stroke="#38c5e6" stroke-width="1" stroke-opacity=".55"/>
+<g transform="translate(84 369)"><path d="M12 2 22 7 12 12 2 7ZM2 12l10 5 10-5M2 17l10 5 10-5" fill="none" stroke="#38c5e6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="122" y="377" font-size="15.5" font-weight="600" fill="#e8f0f7" text-anchor="start">First layers: 33 (256K) or 36 (512K)</text>
+<text x="122" y="397" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">8 or 9 of them keep the whole window, the others 2,048 tokens</text>
+<rect x="70" y="415" width="484" height="54" rx="8" fill="#0b1f2c" fill-opacity=".55" stroke="none" stroke-width="1.5" />
+<rect x="70" y="415" width="484" height="54" rx="8" fill="none" stroke="#38c5e6" stroke-width="1" stroke-opacity=".55"/>
+<g transform="translate(84 430)"><path d="M2 7V3a1 1 0 0 1 1-1h4M17 2h4a1 1 0 0 1 1 1v4M22 17v4a1 1 0 0 1-1 1h-4M7 22H3a1 1 0 0 1-1-1v-4M6 12s2.5-4.5 6-4.5 6 4.5 6 4.5-2.5 4.5-6 4.5S6 12 6 12ZM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z" fill="none" stroke="#38c5e6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="122" y="438" font-size="15.5" font-weight="600" fill="#e8f0f7" text-anchor="start">Picture reader (-mmdev CUDA1): about 2.2 GB</text>
+<text x="122" y="458" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">Only with -Images</text>
+<rect x="70" y="476" width="484" height="54" rx="8" fill="#0b1f2c" fill-opacity=".55" stroke="none" stroke-width="1.5" />
+<rect x="70" y="476" width="484" height="54" rx="8" fill="none" stroke="#38c5e6" stroke-width="1" stroke-opacity=".55"/>
+<g transform="translate(84 491)"><path d="M6 6h12v12H6ZM10 10h4v4h-4ZM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" fill="none" stroke="#38c5e6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="122" y="499" font-size="15.5" font-weight="600" fill="#e8f0f7" text-anchor="start">INT4 tensor cores (8x8x32)</text>
+<text x="122" y="519" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">Fast reading with 8-bit intermediate values</text>
+<rect x="70" y="537" width="484" height="40" rx="8" fill="none" stroke="#38c5e6" stroke-width="1" stroke-opacity=".55"/>
+<text x="312.0" y="562.5" font-size="15" font-weight="600" fill="#e8f0f7" text-anchor="middle">Free: 7.1 GB (256K)  |  2.7 GB (512K, pictures)</text>
+<rect x="772" y="270" width="520" height="322" rx="12" fill="url(#c2)" stroke="#2fd48b" stroke-width="2" />
+<text x="1032.0" y="304" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">CUDA0: GeForce RTX 4070 Ti (12 GB)</text>
+<text x="1032.0" y="327" font-size="14.5" font-weight="400" fill="#c3dbe4" text-anchor="middle">Ada sm_89   •   PCIe 4.0 x16   •   memory +1000 MHz   •   monitor attached</text>
+<line x1="772" y1="341" x2="1292" y2="341" stroke="#2fd48b" stroke-opacity=".45"/>
+<rect x="790" y="354" width="484" height="54" rx="8" fill="#0b1f2c" fill-opacity=".55" stroke="none" stroke-width="1.5" />
+<rect x="790" y="354" width="484" height="54" rx="8" fill="none" stroke="#2fd48b" stroke-width="1" stroke-opacity=".55"/>
+<g transform="translate(804 369)"><path d="M12 2 22 7 12 12 2 7ZM2 12l10 5 10-5M2 17l10 5 10-5" fill="none" stroke="#2fd48b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="842" y="377" font-size="15.5" font-weight="600" fill="#e8f0f7" text-anchor="start">Last layers and output: 19 (256K) or 16 (512K)</text>
+<text x="842" y="397" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">5 or 4 of them keep the whole window</text>
+<rect x="790" y="415" width="484" height="54" rx="8" fill="#0b1f2c" fill-opacity=".55" stroke="none" stroke-width="1.5" />
+<rect x="790" y="415" width="484" height="54" rx="8" fill="none" stroke="#2fd48b" stroke-width="1" stroke-opacity=".55"/>
+<g transform="translate(804 430)"><path d="M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM5 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM19 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 7v10M12 11c-5 0-7 2-7 6M12 11c5 0 7 2 7 6" fill="none" stroke="#2fd48b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="842" y="438" font-size="15.5" font-weight="600" fill="#e8f0f7" text-anchor="start">DFlash-2 drafter (-devd CUDA0): INT4, 1.9 GB</text>
+<text x="842" y="458" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">Proposes a tree of up to 16 tokens at each step</text>
+<rect x="790" y="476" width="484" height="54" rx="8" fill="#0b1f2c" fill-opacity=".55" stroke="none" stroke-width="1.5" />
+<rect x="790" y="476" width="484" height="54" rx="8" fill="none" stroke="#2fd48b" stroke-width="1" stroke-opacity=".55"/>
+<g transform="translate(804 491)"><path d="M6 6h12v12H6ZM10 10h4v4h-4ZM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" fill="none" stroke="#2fd48b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="842" y="499" font-size="15.5" font-weight="600" fill="#e8f0f7" text-anchor="start">INT4 tensor cores (16x8x64)</text>
+<text x="842" y="519" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">Kernels chosen for this architecture at run time</text>
+<rect x="790" y="537" width="484" height="40" rx="8" fill="none" stroke="#2fd48b" stroke-width="1" stroke-opacity=".55"/>
+<text x="1032.0" y="562.5" font-size="15" font-weight="600" fill="#e8f0f7" text-anchor="middle">Free: 2.8 GB (256K)  |  2.9 GB (512K, pictures)</text>
+<text x="672" y="392" font-size="15" font-weight="600" fill="#e8f0f7" text-anchor="middle">Layer split (-sm layer)</text>
+<text x="672" y="412" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="middle">256K: -ts 33,20</text>
+<text x="672" y="430" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="middle">512K: -ts 36,17</text>
+<path d="M574 444H746V436L768 450 746 464V456H574Z" fill="url(#ar)"/>
+<text x="672" y="486" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="middle">Activations cross PCIe</text>
+<text x="672" y="504" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="middle">where the model is split</text>
+<path d="M1032 594V628Q1032 636 1024 636H320Q312 636 312 628V606" fill="none" stroke="#8df0c0" stroke-width="2.500"/><path d="M304 608 312 594 320 608Z" fill="#8df0c0"/>
+<rect x="414" y="619" width="516" height="34" rx="8" fill="#0c1726" stroke="#8df0c0" stroke-width="1.2" />
+<text x="672" y="641.5" font-size="15" font-weight="600" fill="#d7f7e6" text-anchor="middle">Draft tree: goes back to the first layer, checked by all 52 layers</text>
+<rect x="52" y="670" width="298" height="88" rx="10" fill="#15263a" stroke="#3c566e" stroke-width="1.5" />
+<text x="70" y="694" font-size="13" font-weight="600" fill="#a9bccb" text-anchor="start">WRITING CODE</text>
+<text x="70" y="721" font-size="21" font-weight="700" fill="#fff" text-anchor="start">132 tok/s</text>
+<text x="70" y="744" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">2.1x llama.cpp, same model file</text>
+<rect x="366" y="670" width="298" height="88" rx="10" fill="#15263a" stroke="#3c566e" stroke-width="1.5" />
+<text x="384" y="694" font-size="13" font-weight="600" fill="#a9bccb" text-anchor="start">CODING SUITE</text>
+<text x="384" y="721" font-size="21" font-weight="700" fill="#fff" text-anchor="start">90.9 of 100</text>
+<text x="384" y="744" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">10 runs, level with the 5-bit file</text>
+<rect x="680" y="670" width="298" height="88" rx="10" fill="#15263a" stroke="#3c566e" stroke-width="1.5" />
+<text x="698" y="694" font-size="13" font-weight="600" fill="#a9bccb" text-anchor="start">OPENCODE PROJECT</text>
+<text x="698" y="721" font-size="21" font-weight="700" fill="#fff" text-anchor="start">9 min, 66 of 66 checks</text>
+<text x="698" y="744" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">22 min with llama.cpp and 5 bits</text>
+<rect x="994" y="670" width="298" height="88" rx="10" fill="#15263a" stroke="#3c566e" stroke-width="1.5" />
+<text x="1012" y="694" font-size="13" font-weight="600" fill="#a9bccb" text-anchor="start">FULL 512K WINDOW</text>
+<text x="1012" y="721" font-size="21" font-weight="700" fill="#fff" text-anchor="start">5 of 5 codes found</text>
+<text x="1012" y="744" font-size="13.5" font-weight="400" fill="#a9bccb" text-anchor="start">then writes at 30 tok/s</text>
+</svg>

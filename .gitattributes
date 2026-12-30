@@ -1,0 +1,7 @@
+* text=auto
+*.ps1 text eol=crlf
+*.patch -text
+*.sha256 -text
+*.def -text
+*.svg text eol=lf
+*.png binary
