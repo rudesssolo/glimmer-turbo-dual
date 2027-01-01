@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glimmer Turbo Dual: one model, two cards, twice the speed</title>
+<meta name="description" content="A 30B language model split across two different graphics cards, writing about twice as fast as llama.cpp. Race it, cut it, hear it.">
+<link rel="canonical" href="https://rudesssolo.github.io/glimmer-turbo-dual/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="One model. Two cards that don’t match. Twice the speed.">
+<meta property="og:description" content="Glimmer Turbo Dual splits a 30B language model across a Quadro RTX 5000 and a GeForce RTX 4070 Ti. Race it, cut it, hear it.">
+<meta property="og:url" content="https://rudesssolo.github.io/glimmer-turbo-dual/">
+<meta property="og:image" content="https://rudesssolo.github.io/glimmer-turbo-dual/social.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The word GLIMMER sliced into 52 slabs, the upper part blue, the lower part red">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f4f5f2">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.className = 'js'</script>
+</head>
+<body>
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+  <pattern id="dW" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><circle cx="4" cy="4" r="2.7" fill="#fff"/></pattern>
+  <pattern id="dB" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><circle cx="4" cy="4" r="2.7" fill="#1238ff"/></pattern>
+  <pattern id="dV" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(75)"><circle cx="4" cy="4" r="2.7" fill="#ff4a1c"/></pattern>
+  <pattern id="dK" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="4" cy="4" r="2.5" fill="#12101c"/></pattern>
+</defs></svg>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="ruler" aria-hidden="true"></div>
+
+<header class="top">
+  <a class="name" href="#top">Glimmer Turbo Dual</a>
+  <nav aria-label="Sections">
+    <a href="#race">Race</a><a href="#cut">Cut</a><a href="#tree">Draft tree</a><a href="#tensor">Tensor</a><a href="#hear">Sound</a><a href="#results">Results</a><a href="#start">Quick start</a>
+  </nav>
+  <a class="repo" href="https://github.com/rudesssolo/glimmer-turbo-dual">GitHub</a>
+</header>
+
+<main id="main">
+<section class="stage" id="top">
+  <div class="pin" id="pin">
+    <canvas id="word" role="img" aria-label="The word Glimmer as a stack of 52 slabs, one for each layer of the model. The upper slabs are blue and belong to the first card, the lower ones are vermilion and belong to the main card. Further down the page the stack tilts, opens and splits in two."></canvas>
+    <noscript><img src="word.svg" alt=""><p>The drawings on this page need JavaScript. All the results are also in the text.</p></noscript>
+    <svg class="cable" aria-hidden="true"><path id="wire"/><circle id="plugA" r="7"/><circle id="plugB" r="7"/><circle id="bead" r="10"/></svg>
+    <p class="side a" id="sideA"><b>33 layers</b> <span>on a Quadro RTX 5000</span></p>
+    <p class="side b" id="sideB"><b>19 layers</b> <span>on a GeForce RTX 4070 Ti</span></p>
+    <div class="grip" id="grip" role="slider" tabindex="0" aria-label="Layers on the main card" aria-orientation="vertical" aria-valuemin="16" aria-valuemax="22" aria-valuenow="19"><span>Drag<em> the cut</em></span></div>
+    <p class="tag" id="tag" hidden></p>
+  </div>
+  <div class="intro"><div class="base">
+    <h1>One model. Two cards that don’t match. Twice the speed.</h1>
+    <div>
+      <p>A 30B language model is too big for most graphics cards. Glimmer Turbo Dual cuts it in two, gives each part to a different card, and writes about twice as fast as llama.cpp with the same model file and the same cut.</p>
+      <p class="go"><a class="btn" href="#race">Start the race</a> <a class="btn line" href="#start">Run it yourself</a></p>
+    </div>
+  </div></div>
+  <div class="hold"><div class="cap one">
+    <h2>That word is the model</h2>
+    <p>It has 52 slabs because the model has 52 layers. Text goes in at the top, passes through every layer, and comes out at the bottom as the next few tokens, the pieces of words a model writes with.</p>
+    <p class="small">The 13 thicker slabs are the layers that remember the whole conversation. The others keep the last 2,048 tokens.</p>
+  </div></div>
+  <div class="cap two">
+    <h2>Cut it, and it fits two cards</h2>
+    <p>The first card starts every pass, a thin cable carries the result across, the main card finishes it. A real pass takes 41.6 milliseconds. Here it is about 60 times slower.</p>
+    <p class="tape" aria-hidden="true"><span id="tape">One pass through 52 layers.</span><i></i></p>
+  </div>
+</section>
+
+<section class="race" id="race">
+  <div class="in">
+    <h2>Race it against llama.cpp</h2>
+    <p class="lead">Both sides write 500 tokens at the speed measured on the same PC. A token is a piece of a word, about four letters.</p>
+    <div class="bar">
+      <fieldset class="seg"><legend>Kind of text</legend>
+        <label><input type="radio" name="kind" id="kindCode" value="code" checked><span>Code</span></label>
+        <label><input type="radio" name="kind" id="kindProse" value="prose"><span>Italian prose</span></label>
+        <label><input type="radio" name="kind" id="kindReason" value="reason"><span>Reasoning</span></label>
+      </fieldset>
+      <button class="btn" id="go" type="button">Start</button>
+    </div>
+  </div>
+  <div class="track" aria-hidden="true">
+    <p><b>llama.cpp</b></p><canvas id="trackRef"></canvas>
+    <p><b>Glimmer Turbo Dual</b></p><canvas id="trackDual"></canvas>
+  </div>
+  <div class="lanes">
+    <article class="lane ref" id="laneRef">
+      <h3>llama.cpp</h3>
+      <p class="count"><output data-n>0</output><span> of 500 tokens</span></p>
+      <p class="facts"><span data-rate>62.0</span> tokens per second <b data-clock>0.0 s</b></p>
+      <pre data-text tabindex="0" aria-label="Text written by llama.cpp"></pre>
+    </article>
+    <article class="lane dual" id="laneDual">
+      <h3>Glimmer Turbo Dual</h3>
+      <p class="count"><output data-n>0</output><span> of 500 tokens</span></p>
+      <p class="facts"><span data-rate>131.9</span> tokens per second <b data-clock>0.0 s</b></p>
+      <pre data-text tabindex="0" aria-label="Text written by Glimmer Turbo Dual"></pre>
+    </article>
+  </div>
+  <div class="in">
+    <p class="verdict" id="verdict" role="status">Ready. Expected times: llama.cpp 8.1 seconds, Dual 3.8 seconds.</p>
+    <p class="small">Progress comes from the clock, so a slow frame cannot change the result. Same model file, same cut, 256K window (how many tokens the model can keep in mind). The two engines use different drafter files. The sample texts were written for this page.</p>
+  </div>
+</section>
+
+<section class="cards" aria-label="The two cards">
+  <article class="first">
+    <svg class="gpu" id="gpuA" viewBox="0 0 640 300" aria-hidden="true"></svg>
+    <h2>Quadro RTX 5000</h2>
+    <p>The first card. Turing generation, 16 GB of video memory, in a dock outside the case. An OcuLink cable joins it to the PC: PCIe 3.0 x4, four lanes where a normal slot has sixteen.</p>
+    <p>It runs the first layers and the picture reader.</p>
+  </article>
+  <article class="main">
+    <svg class="gpu" id="gpuB" viewBox="0 0 560 300" aria-hidden="true"></svg>
+    <h2>GeForce RTX 4070 Ti</h2>
+    <p>The main card. Ada generation, 12 GB of video memory, PCIe 4.0 x16. The monitor is attached to it too.</p>
+    <p>It runs the last layers, the output and the drafter, the small helper that guesses the next words.</p>
+  </article>
+</section>
+
+<section class="why in" id="why">
+  <h2>Why it is fast</h2>
+  <div class="three">
+    <article><svg id="whyA" viewBox="0 0 360 210" aria-hidden="true"></svg>
+      <h3>Four bits stay four</h3>
+      <p>The model’s numbers, its weights, are stored in 4 bits. They go straight to the INT4 circuits of each card. llama.cpp expands them to 8 bits first.</p></article>
+    <article><svg id="whyB" viewBox="0 0 360 210" aria-hidden="true"></svg>
+      <h3>One program, two shapes</h3>
+      <p>Turing multiplies blocks of 8×8×32 numbers, Ada 16×8×64. The program carries the kernels, the small routines that do the maths, for both.</p></article>
+    <article><svg id="whyC" viewBox="0 0 360 210" aria-hidden="true"></svg>
+      <h3>Trees, not lines</h3>
+      <p>The drafter proposes a tree of guesses instead of a single line. More branches, more chances that one of them is right.</p></article>
+  </div>
+</section>
+
+<section class="cut in" id="cut">
+  <h2>Cut the model yourself</h2>
+  <p class="lead">Every block is one layer, as wide as the memory it takes. Drag the blocks, or use the slider, and they change card. The word at the top of the page follows.</p>
+  <div class="bar">
+    <label class="slide" for="layers">Layers on the main card <output id="mainOut" for="layers">19</output>
+      <input type="range" id="layers" min="16" max="22" step="1" value="19"></label>
+    <fieldset class="seg"><legend>Window</legend>
+      <label><input type="radio" name="win" id="win1" value="1" checked><span>256K</span></label>
+      <label><input type="radio" name="win" id="win2" value="2"><span>512K</span></label>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="pics"><span>Read pictures</span></label>
+  </div>
+  <div class="tanks" id="tanks">
+    <div class="tank ta"><p><b>First card</b> <span id="nA">33 layers</span></p><p class="free"><output id="freeA">7,096</output> MiB free</p><div class="box" id="boxA"></div></div>
+    <div class="tank tb"><p><b>Main card</b> <span id="nB">19 layers</span></p><p class="free"><output id="freeB">2,810</output> MiB free</p><div class="box" id="boxB"></div></div>
+    <div id="lays" aria-hidden="true"></div>
+  </div>
+  <p class="alarm" id="alarm" role="status"></p>
+  <div class="speeds">
+    <p><output class="big" id="step">41.6</output> ms per step <em id="stepTag">measured</em></p>
+    <p><output class="big" id="read">1,533</output> tokens per second, reading a 32K prompt <em id="readTag">measured</em></p>
+    <svg id="curve" role="img" aria-label="Reading speed by number of layers on the main card: 1,402 tokens per second with 16 layers, 1,533 with 19 and 1,683 with 22, all measured. The values in between are estimates."></svg>
+  </div>
+  <p class="small">The black end of a block is its share of the window. Only 13 layers have one. A larger window costs memory, not speed, until it fills up.</p>
+  <details>
+    <summary>How the free memory is estimated</summary>
+    <table>
+      <thead><tr><th scope="col">In MiB</th><th scope="col">First card</th><th scope="col">Main card</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Usable</th><td>16,384</td><td>11,300</td></tr>
+        <tr><th scope="row">Always taken</th><td>280</td><td>3,250, for the output, the drafter and work space</td></tr>
+        <tr><th scope="row">Each layer</th><td>240</td><td>240</td></tr>
+        <tr><th scope="row">Each layer that keeps the window</th><td>136 more per 256K</td><td>136 more per 256K</td></tr>
+        <tr><th scope="row">Picture reader</th><td>2,300</td><td>none</td></tr>
+      </tbody>
+    </table>
+    <p class="small">The layers that keep the window are 3, 7, 11 and so on up to 51. The other 39 keep 2,048 tokens. Time and reading speed are measured with 16, 19 and 22 layers on the main card and estimated in between.</p>
+  </details>
+</section>
+
+<section class="tree in" id="tree">
+  <h2>Guess first, then check</h2>
+  <p class="lead">A large model is slow because every pass through its 52 layers gives one token. So a small drafter guesses up to 16 tokens ahead, as a tree. One pass checks the whole tree, and the branch that agrees with the model stays.</p>
+  <div class="bar">
+    <fieldset class="seg"><legend>Kind of text</legend>
+      <label><input type="radio" name="tkind" id="tkCode" value="code" checked><span>Code</span></label>
+      <label><input type="radio" name="tkind" id="tkProse" value="prose"><span>Italian prose</span></label>
+      <label><input type="radio" name="tkind" id="tkReason" value="reason"><span>Reasoning</span></label>
+    </fieldset>
+    <button class="btn" id="next" type="button">Grow the tree</button>
+    <button class="btn line" id="auto" type="button" aria-pressed="false">Let it run</button>
+  </div>
+  <p class="written"><span id="ctx"></span><mark id="fresh"></mark></p>
+  <div class="grove" id="grove" aria-hidden="true"><svg id="twigs"></svg><div id="leaves"></div></div>
+  <div class="sweep" id="sweep" aria-hidden="true"></div>
+  <p class="verdict" id="said" role="status">The drafter has not guessed yet.</p>
+  <div class="keeps" id="keeps"></div>
+  <p class="small">The sentences are examples made for this page. The averages are measured, in one run with 18 layers on the main card and a 512K window. Over all three kinds of text, with 19 layers, a step takes 41.6 ms and gives 4.4 tokens.</p>
+</section>
+
+<section class="tensor" id="tensor">
+  <div class="in">
+    <h2>Moving a tensor that does not exist</h2>
+    <div class="two">
+      <div>
+        <p class="lead">With two cards, llama.cpp overlaps their work like an assembly line: pipeline parallelism. Here it slowed reading down, and there is no switch to turn it off.</p>
+        <p>But llama.cpp does give it up when the command moves a tensor, one of the model’s blocks of numbers, to another device. So the command moves one that is not there. Nothing moves, and the pipeline goes off.</p>
+        <form class="term" id="term">
+          <label for="cmd">Add this to the command: <code>-ot no_such_tensor=CPU</code></label>
+          <div><span aria-hidden="true">llama-server …</span><input type="text" id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="-ot"></div>
+          <p class="go"><button class="btn" id="typeIt" type="submit">Type it for me</button></p>
+        </form>
+        <p class="verdict" id="crane-says" role="status">Pipeline parallelism is on.</p>
+      </div>
+      <div class="yard">
+        <svg id="crane" viewBox="0 0 600 330" role="img" aria-label="A crane over a row of crates, the tensors. One place in the row is empty. With the command typed, the crane picks up nothing from the empty place and carries it to the CPU."></svg>
+        <p class="read"><output class="big" id="rate">1,266</output> tokens per second, reading a 32K prompt</p>
+        <canvas class="reading" id="reading" aria-hidden="true"></canvas>
+        <p class="small">Upper row: pipeline on, 1,266. Lower row: pipeline off, 1,533, 21% faster. Both measured with 19 layers on the main card, shown five times faster than life. Writing speed does not change.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="hear in" id="hear">
+  <h2>Twice the speed is an octave</h2>
+  <p class="lead">Play one click for every token. At 62 clicks a second you stop hearing clicks and start hearing a note: a low B. At 131.9 it is a C, one octave and a half step higher. All six speeds we measured land on a white key.</p>
+  <div class="bar">
+    <button class="btn" type="button" data-play="code">Play code</button>
+    <button class="btn line" type="button" data-play="prose">Play Italian prose</button>
+    <button class="btn line" type="button" data-play="reason">Play reasoning</button>
+    <button class="btn line" type="button" data-play="all">All six, low to high</button>
+  </div>
+  <div class="piano" id="piano"></div>
+  <canvas class="pulse" id="pulse" role="img" aria-label="Tokens written in a quarter of a second, one mark for each token, by llama.cpp and by Dual"></canvas>
+  <p class="verdict" id="note" role="status">Sound starts only when you press a button or a marked key.</p>
+  <p class="small">Each speed starts slow and speeds up to its real rate. Real tokens come in small bursts; here they are evenly spaced. The keys are the nearest notes, all within 35 hundredths of a half step. Small speakers lose the lowest notes, so you may hear only a buzz.</p>
+</section>
+
+<section class="results in" id="results">
+  <h2>Same quality, less waiting</h2>
+  <figure class="wide">
+    <h3>The same Python project, built in OpenCode</h3>
+    <div class="jobs">
+      <p style="--v:21.9"><b>21.9 minutes</b><span>llama.cpp, 5-bit file<br>66 of 66 checks passed</span></p>
+      <p style="--v:22"><b>22.0 minutes</b><span>llama.cpp, second run<br>65 of 66 checks passed</span></p>
+      <p class="d" style="--v:9"><b>9.0 minutes</b><span>Dual, one run<br>66 of 66 checks passed</span></p>
+    </div>
+    <figcaption>Same request each time. The model could not see the checks.</figcaption>
+  </figure>
+  <div class="two">
+    <figure>
+      <h3>100 programming questions, 20 runs</h3>
+      <svg id="dots" role="img" aria-label="Correct answers out of 100 in each run. llama.cpp with the 4-bit file: 84, 96, 88, 90, 91, average 89.8. llama.cpp with the 5-bit file: 90, 90, 90, 90, 94, average 90.8. Dual: 93, 92, 89, 90, 90, 93, 95, 87, 92, 88, average 90.9."></svg>
+      <figcaption>Python, JavaScript, C++, Go and Rust. Each dot is one run, each line an average. The differences are noise: the quality is the same. The speed is not: 62 and 55 tokens per second with llama.cpp, 122 with Dual.</figcaption>
+    </figure>
+    <div class="long">
+      <h3>After 249,600 tokens</h3>
+      <p>A long conversation slows every model down. llama.cpp reads this one at 571 tokens per second and then writes prose at 16.8. Dual reads at 900 and writes at 40.5. Two conversions of the same model, before the last tuning.</p>
+      <h3>A full 512K window</h3>
+      <p>Dual read 510,491 tokens in 13 minutes, found 5 hidden codes out of 5, and then wrote at 30.2 tokens per second.</p>
+      <p><a href="https://github.com/rudesssolo/glimmer-turbo-dual/blob/main/docs/results.md">All the numbers and their conditions</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="start" id="start">
+  <div class="in two">
+    <div>
+      <h2>Run it on your two cards</h2>
+      <pre id="cmds">git clone https://github.com/rudesssolo/glimmer-turbo-dual
+cd glimmer-turbo-dual
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -Images
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1</pre>
+      <p class="go"><button class="btn" id="copy" type="button">Copy the commands</button> <span id="copied" role="status"></span></p>
+      <p>Use a short folder without spaces. The build takes about 11 minutes. Then the server answers at <code>http://localhost:8081/v1</code>, only on that PC.</p>
+    </div>
+    <div>
+      <h3>What you need</h3>
+      <ul>
+        <li>Windows 10 or 11</li>
+        <li>Two NVIDIA cards, Turing or newer, with driver 580 or newer</li>
+        <li>Visual Studio 2022 or newer, or its free Build Tools, with C++</li>
+        <li>git</li>
+        <li>12 GB of disk for the build and about 20 GB for the models</li>
+      </ul>
+      <p>The CUDA Toolkit is not needed.</p>
+    </div>
+  </div>
+</section>
+
+<section class="limits in">
+  <div class="two">
+    <div>
+      <h2>Not proven yet</h2>
+      <ul>
+        <li>Everything was measured on one PC (Windows 11, Ryzen 9 5900X, 48 GB DDR4) with one pair of cards. Other pairs should work, but none has been tried.</li>
+        <li>In every test, for both programs, the memory of the RTX 4070 Ti ran about 7% above its standard speed.</li>
+        <li>Only Meta’s INT4-Q4_K file of Muse Glimmer 1.5 30B gets the speed-up, with its official DFlash-2 drafter.</li>
+        <li>It serves one conversation at a time.</li>
+        <li>The published scripts are a general version of the author’s own. They were checked with a simulated compiler, downloads and cards, not yet with a complete run on another PC. If something fails, please <a href="https://github.com/rudesssolo/glimmer-turbo-dual/issues">open an issue</a>.</li>
+        <li>The build is tied to the llama.cpp of 18 December 2026. Newer fixes arrive only when the patches are updated.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Built on others’ work</h2>
+      <p>The fast code comes from <a href="https://github.com/NevermindNilas/glimmer-turbo">glimmer-turbo</a> and its Turing port <a href="https://github.com/munggae-dev/glimmer-turbo-sm75">glimmer-turbo-sm75</a>, both written for one card, on top of <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a>. This project joins them in one program, runs it on two cards and finds the best settings.</p>
+      <p>The code is at <a href="https://github.com/rudesssolo/glimmer-turbo-dual">github.com/rudesssolo/glimmer-turbo-dual</a>, under the MIT licence. Not affiliated with Meta or NVIDIA.</p>
+      <p><a href="https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF">Muse Glimmer 1.5</a> is Meta’s model, under the Apache 2.0 licence.</p>
+      <p class="small">The scripts, the measurements and this page were made with the help of Claude, Anthropic’s AI model. The large letters are “Fifty-Two”, a typeface drawn for this page: 52 rows high, one for each layer.</p>
+    </div>
+  </div>
+</section>
+
+<section class="press" id="print">
+  <div class="in">
+    <h2>Print your own word</h2>
+    <p class="lead">It goes through the same press: 52 slabs, two inks, cut where you left it. Drag it to turn it around.</p>
+  </div>
+  <div class="sheet" id="sheet"><canvas id="own" role="img" aria-label="Your word as 52 slabs in two inks"></canvas></div>
+  <div class="in bar">
+    <label class="word" for="mine">Your word <input type="text" id="mine" maxlength="10" value="Twice" autocomplete="off" spellcheck="false"></label>
+    <button class="btn" id="save" type="button">Save as a picture</button>
+    <span id="saved" role="status"></span>
+  </div>
+</section>
+</main>
+<footer><a href="https://github.com/rudesssolo/glimmer-turbo-dual">github.com/rudesssolo/glimmer-turbo-dual</a><a href="#top">Back to the top</a></footer>
+
+<script src="js/core.js"></script>
+<script src="js/letters.js"></script>
+<script src="js/stack.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/samples.js"></script>
+<script src="js/race.js"></script>
+<script src="js/drawings.js"></script>
+<script src="js/cut.js"></script>
+<script src="js/tree.js"></script>
+<script src="js/tensor.js"></script>
+<script src="js/hear.js"></script>
+<script src="js/results.js"></script>
+<script src="js/poster.js"></script>
+</body>
+</html>
