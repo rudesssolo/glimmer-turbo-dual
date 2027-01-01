@@ -3,6 +3,8 @@
 Muse Glimmer 1.5 30B split across **two different NVIDIA cards** on Windows, about **twice as fast as llama.cpp** with the same model file and the
 same split.
 
+**[See it at work](https://rudesssolo.github.io/glimmer-turbo-dual/)**: race it against llama.cpp, move the cut between the cards, hear the speed.
+
 It is a build script, a launcher and a set of measured settings. The fast code is not mine: it comes from
 [glimmer-turbo](https://github.com/NevermindNilas/glimmer-turbo) and its Turing port
 [glimmer-turbo-sm75](https://github.com/munggae-dev/glimmer-turbo-sm75), both written for one card. This project compiles both architectures into one
